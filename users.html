@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Quản lý người dùng & phân quyền</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
+<style>
+body{
+    background:linear-gradient(120deg,#f5f6fa,#eef1f7);
+    font-size:15px;
+}
+.card{
+    border-radius:14px;
+    border:none;
+}
+.card-header{
+    font-size:18px;
+    font-weight:600;
+}
+.table th,.table td{
+    vertical-align:middle;
+}
+.table-hover tbody tr:hover{
+    background:#f1f5ff;
+}
+.btn-sm{
+    padding:4px 10px;
+}
+.pagination{
+    justify-content:center;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container mt-4">
+    <div class="card shadow">
+        <div class="card-header bg-primary text-white">
+            👤 Quản lý người dùng & phân quyền
+        </div>
+
+        <div class="card-body">
+
+            <!-- ACTION BAR -->
+            <div class="row mb-3">
+                <div class="col-md-6">
+                    <button class="btn btn-success" id="btnAdd">
+                        ➕ Thêm người dùng
+                    </button>
+                </div>
+                <div class="col-md-6 text-end">
+                    <input type="text" id="txtSearch"
+                           class="form-control w-75 d-inline"
+                           placeholder="🔍 Tìm theo username, họ tên...">
+                </div>
+            </div>
+
+            <!-- TABLE -->
+            <table class="table table-bordered table-hover text-center">
+                <thead class="table-dark">
+                <tr>
+                    <th>Username</th>
+                    <th>Họ tên</th>
+                    <th>Quyền</th>
+                    <th>Trạng thái</th>
+                    <th width="140">Chức năng</th>
+                </tr>
+                </thead>
+                <tbody id="userTable"></tbody>
+            </table>
+
+            <!-- PAGINATION -->
+            <nav>
+                <ul class="pagination" id="pagination"></ul>
+            </nav>
+
+        </div>
+    </div>
+</div>
+
+<!-- MODAL -->
+<div class="modal fade" id="userModal">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">👤 Thông tin người dùng</h5>
+                <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="mb-2">
+                    <label>Username</label>
+                    <input type="text" id="username" class="form-control">
+                </div>
+                <div class="mb-2">
+                    <label>Mật khẩu</label>
+                    <input type="password" id="password" class="form-control">
+                </div>
+                <div class="mb-2">
+                    <label>Họ tên</label>
+                    <input type="text" id="fullname" class="form-control">
+                </div>
+                <div class="mb-2">
+                    <label>Quyền</label>
+                    <select id="role" class="form-select">
+                        <option value="Admin">Admin</option>
+                        <option value="Nhân viên">Nhân viên</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label>Trạng thái</label>
+                    <select id="status" class="form-select">
+                        <option value="1">Hoạt động</option>
+                        <option value="0">Khóa</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button class="btn btn-primary" id="btnSave">Lưu</button>
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+let currentPage = 1;
+let currentUserId = null;
+
+/* LOAD */
+$(document).ready(function(){
+    loadUsers();
+});
+
+/* SEARCH */
+$("#txtSearch").on("keyup", function () {
+    loadUsers(1);
+});
+
+/* PAGINATION RENDER */
+function renderPagination(page, totalPages){
+    let html="";
+    if(page>1){
+        html+=`<li class="page-item">
+               <a class="page-link" href="#" data-page="${page-1}">«</a>
+               </li>`;
+    }
+    for(let i=1;i<=totalPages;i++){
+        html+=`<li class="page-item ${i===page?"active":""}">
+               <a class="page-link" href="#" data-page="${i}">${i}</a>
+               </li>`;
+    }
+    if(page<totalPages){
+        html+=`<li class="page-item">
+               <a class="page-link" href="#" data-page="${page+1}">»</a>
+               </li>`;
+    }
+    $("#pagination").html(html);
+}
+
+/* CLICK PAGE */
+$(document).on("click",".page-link",function(e){
+    e.preventDefault();
+    loadUsers($(this).data("page"));
+});
+
+/* LOAD USERS */
+function loadUsers(page=1){
+    $.getJSON("api/users_search_paging.php",{
+        keyword:$("#txtSearch").val(),
+        page:page
+    },function(res){
+        let html="";
+        $.each(res.data,function(i,u){
+            let st=u.status==1
+                ?'<span class="badge bg-success">Hoạt động</span>'
+                :'<span class="badge bg-secondary">Khóa</span>';
+
+            html+=`
+            <tr data-id="${u.user_id}">
+                <td>${u.username}</td>
+                <td>${u.full_name}</td>
+                <td>${u.role_name}</td>
+                <td>${st}</td>
+                <td>
+                    <button class="btn btn-outline-warning btn-sm btnEdit">✏️</button>
+                    <button class="btn btn-outline-danger btn-sm btnDelete">🗑️</button>
+                </td>
+            </tr>`;
+        });
+        $("#userTable").html(html);
+        renderPagination(res.page,res.totalPages);
+        currentPage=page;
+    });
+}
+
+/* ADD */
+$("#btnAdd").click(function(){
+    currentUserId=null;
+    $("#username").prop("disabled",false).val("");
+    $("#password,#fullname").val("");
+    $("#role").val("Nhân viên");
+    $("#status").val(1);
+    $("#userModal").modal("show");
+});
+
+/* EDIT */
+$(document).on("click",".btnEdit",function(){
+    let row=$(this).closest("tr");
+    currentUserId=row.data("id");
+    $("#username").val(row.find("td:eq(0)").text()).prop("disabled",true);
+    $("#fullname").val(row.find("td:eq(1)").text());
+    $("#role").val(row.find("td:eq(2)").text());
+    $("#status").val(row.find("td:eq(3)").text().trim()=="Hoạt động"?1:0);
+    $("#password").val("");
+    $("#userModal").modal("show");
+});
+
+/* SAVE */
+$("#btnSave").click(function(){
+    let data={
+        username:$("#username").val(),
+        password:$("#password").val(),
+        fullname:$("#fullname").val(),
+        role_id:$("#role").val()=="Admin"?1:2,
+        status:$("#status").val()
+    };
+    if(currentUserId===null){
+        $.post("api/user_add.php",data,function(){
+            loadUsers(currentPage);
+        },"json");
+    }else{
+        data.user_id=currentUserId;
+        $.post("api/user_update.php",data,function(){
+            loadUsers(currentPage);
+        },"json");
+    }
+    $("#userModal").modal("hide");
+});
+
+/* DELETE */
+$(document).on("click",".btnDelete",function(){
+    if(!confirm("Xóa người dùng này?"))return;
+    let row=$(this).closest("tr");
+    $.post("api/user_delete.php",{user_id:row.data("id")},function(){
+        row.remove();
+    },"json");
+});
+</script>
+
+</body>
+</html>

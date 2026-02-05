@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Chi tiết sản phẩm</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
+<style>
+/* STAR RATING */
+.star-rating {
+    font-size: 24px;
+    color: #ddd;
+    cursor: pointer;
+}
+.star-rating .star.active {
+    color: #ffc107;
+}
+
+/* IMAGE */
+#thumbImages img:hover {
+    border: 2px solid #0d6efd;
+}
+</style>
+</head>
+
+<body>
+<div class="container my-5">
+
+    <!-- CHI TIẾT -->
+    <div class="row">
+        <!-- HÌNH ẢNH -->
+        <div class="col-md-6">
+            <img id="mainImage" class="img-fluid rounded border mb-3">
+
+            <div id="thumbImages" class="d-flex gap-2"></div>
+        </div>
+
+        <!-- THÔNG TIN -->
+        <div class="col-md-6">
+            <h2 id="productName"></h2>
+            <p class="text-muted" id="categoryName"></p>
+            <h4 class="text-danger" id="price"></h4>
+
+            <!-- ĐÁNH GIÁ -->
+            <div class="mb-3">
+                <strong>Đánh giá:</strong>
+                <div class="star-rating" id="starRating">
+                    <span class="star" data-value="1">★</span>
+                    <span class="star" data-value="2">★</span>
+                    <span class="star" data-value="3">★</span>
+                    <span class="star" data-value="4">★</span>
+                    <span class="star" data-value="5">★</span>
+                </div>
+                <small id="ratingText" class="text-muted"></small>
+            </div>
+
+            <p id="description"></p>
+            <p><strong>Tồn kho:</strong> <span id="stock"></span></p>
+
+            <!-- SỐ LƯỢNG -->
+            <div class="mb-3">
+                <label class="form-label"><strong>Số lượng:</strong></label>
+                <input type="number" id="quantity"
+                       class="form-control w-25"
+                       value="1" min="1">
+            </div>
+
+            <button id="addToCart" class="btn btn-primary">
+                Thêm vào giỏ hàng
+            </button>
+        </div>
+    </div>
+
+    <!-- SẢN PHẨM TƯƠNG TỰ -->
+    <hr class="my-5">
+    <h4 class="mb-4">Sản phẩm tương tự</h4>
+    <div class="row" id="relatedProducts"></div>
+</div>
+
+<script>
+$(function () {
+
+    /* ===== LẤY ID ===== */
+    const urlParams = new URLSearchParams(window.location.search);
+    const productId = urlParams.get('id');
+
+    if (!productId) {
+        alert('Thiếu ID sản phẩm');
+        window.location.href = 'products.html';
+        return;
+    }
+
+    /* ===== ĐÁNH GIÁ SAO ===== */
+    let selectedRating = 0;
+
+    $(document).on('click', '.star', function () {
+        selectedRating = $(this).data('value');
+
+        $('.star').each(function () {
+            $(this).toggleClass(
+                'active',
+                $(this).data('value') <= selectedRating
+            );
+        });
+
+        $('#ratingText').text(`Bạn đã đánh giá ${selectedRating} sao`);
+
+        // LƯU DB
+        $.post('api/rating_add.php', {
+            product_id: productId,
+            rating: selectedRating
+        }, function (res) {
+            if (res.success) {
+                console.log('Đã lưu đánh giá');
+            }
+        }, 'json');
+    });
+
+    /* ===== LOAD CHI TIẾT ===== */
+    $.getJSON('api/products_detail.php', { id: productId }, function (res) {
+
+        if (res.error) {
+            alert(res.error);
+            return;
+        }
+
+        // Thông tin
+        $('#productName').text(res.product.product_name);
+        $('#categoryName').text(res.product.category_name);
+        $('#price').text(Number(res.product.price).toLocaleString() + ' đ');
+        $('#description').text(res.product.description);
+        $('#stock').text(res.product.stock);
+
+        // Hình ảnh
+        if (res.images.length > 0) {
+            $('#mainImage').attr('src', res.images[0].image_url);
+        } else {
+            $('#mainImage').attr('src', 'uploads/no-image.jpg');
+        }
+
+        $('#thumbImages').html('');
+        res.images.forEach(img => {
+            $('#thumbImages').append(`
+                <img src="${img.image_url}"
+                     class="img-thumbnail"
+                     style="width:80px;height:80px;object-fit:cover;cursor:pointer"
+                     onclick="$('#mainImage').attr('src','${img.image_url}')">
+            `);
+        });
+
+        // Sản phẩm tương tự
+        $('#relatedProducts').html('');
+        res.related.forEach(p => {
+            $('#relatedProducts').append(`
+                <div class="col-md-3 mb-4">
+                    <div class="card h-100 shadow-sm">
+                        <img src="${p.image ?? 'uploads/no-image.jpg'}"
+                             class="card-img-top"
+                             style="height:180px;object-fit:cover">
+
+                        <div class="card-body text-center">
+                            <h6 class="card-title">${p.product_name}</h6>
+                            <p class="text-danger fw-bold">
+                                ${Number(p.price).toLocaleString()} đ
+                            </p>
+                            <a href="products_detail.html?id=${p.product_id}"
+                               class="btn btn-sm btn-outline-primary">
+                                Xem chi tiết
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            `);
+        });
+    });
+
+    /* ===== THÊM GIỎ HÀNG ===== */
+    $('#addToCart').on('click', function () {
+        const qty = parseInt($('#quantity').val());
+
+        if (qty <= 0) {
+            alert('Số lượng không hợp lệ');
+            return;
+        }
+
+        $.post('api/cart.php', {
+            product_id: productId,
+            quantity: qty,
+            rating: selectedRating
+        }, function () {
+            alert('Đã thêm vào giỏ hàng 🛒');
+        }, 'json');
+    });
+
+});
+</script>
+
+</body>
+</html>
